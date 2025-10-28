@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador de Força de Senha (Didático)</title>
+
+<style>
+@charset "UTF-8";
+body {
+  font-family: Arial;
+  background: #f6f6f6;
+  margin: 20px;
+}
+.box {
+  background: white;
+  border: 1px solid #ddd;
+  padding: 14px;
+  border-radius: 8px;
+  max-width: 720px;
+  margin: auto;
+}
+h1 {
+  margin: 0 0 8px 0;
+  font-size: 20px;
+}
+.row {
+  margin: 8px 0;
+}
+input, button, textarea {
+  font-size: 14px;
+  padding: 8px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+}
+input[type="text"], input[type="password"] {
+  width: 60%;
+  box-sizing: border-box;
+}
+button {
+  background: #f0f0f0;
+  cursor: pointer;
+  margin-left: 6px;
+}
+.resultado {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 6px;
+  background: #fafafa;
+}
+.concepts {
+  margin-top: 14px;
+  font-size: 14px;
+  color: #333;
+  line-height: 1.4;
+}
+pre {
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+}
+.fraca { color: red; font-weight: bold; }
+.media { color: orange; font-weight: bold; }
+.forte { color: green; font-weight: bold; }
+
+@media (max-width: 600px) {
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    margin-bottom: 6px;
+  }
+  button {
+    margin-left: 0;
+    display: inline-block;
+    margin-top: 6px;
+  }
+}
+</style>
+</head>
+
+<body>
+<div class="box">
+  <h1>Simulador de Força de Senha (Didático)</h1>
+
+  <div class="row">
+    <label>Digite sua senha:</label><br>
+    <input id="senha" type="password">
+    <button onclick="toggleMostrar()">👁 Mostrar</button>
+    <button onclick="analisarSenha()">Analisar</button>
+    <button onclick="gerarSugestaoExemplo()">Gerar Exemplo</button>
+  </div>
+
+  <div class="row">
+    <label>Sugestão de senha:</label><br>
+    <input id="sugestao" type="text" readonly>
+  </div>
+
+  <div id="resultado" class="resultado">
+    Digite uma senha e clique em <b>Analisar</b>. Abaixo também há texto com os conceitos do trabalho.
+  </div>
+</div>
+
+<script>
+const MINIMO_ACEITAVEL = 8;
+const ALVO_FORTE = 12;
+const DICIONARIO = ["1234","12345","123456","password","senha","qwerty","admin","professor","12345678","abc123"];
+
+function toggleMostrar() {
+  const s = document.getElementById('senha');
+  s.type = s.type === 'password' ? 'text' : 'password';
+}
+
+function criarSugestao(senha) {
+  let out = senha
+    .replace(/a/gi, "@")
+    .replace(/o/gi, "0")
+    .replace(/i/gi, "1")
+    .replace(/e/gi, "3");
+  if (!/[0-9]/.test(out)) out += "7";
+  if (!/[^A-Za-z0-9]/.test(out)) out += "!";
+  if (out.length < ALVO_FORTE) out += "2025";
+  out = out.replace(/professor/i, function(m) {
+    return m.charAt(0).toUpperCase() + m.slice(1).replace(/o/gi,"0").replace(/e/gi,"3");
+  });
+  return out;
+}
+
+function detectarPadroes(s) {
+  let low = s.toLowerCase();
+  for (let p of DICIONARIO) {
+    if (low.includes(p)) return {tipo:'palavra comum', valor:p};
+  }
+  if (/^(?:\d{4,}|012345|123456)/.test(s)) return {tipo:'sequência numérica', valor: 'sequência'};
+  return null;
+}
+
+function estimarEntropia(s) {
+  let charset = 0;
+  if (/[a-z]/.test(s)) charset += 26;
+  if (/[A-Z]/.test(s)) charset += 26;
+  if (/[0-9]/.test(s)) charset += 10;
+  if (/[^A-Za-z0-9]/.test(s)) charset += 32;
+  if (charset === 0) charset = 1;
+  let bits = Math.round((s.length * Math.log2(charset)) * 10) / 10;
+  return bits;
+}
+
+function analisarSenha() {
+  const s = document.getElementById('senha').value || "";
+  const res = document.getElementById('resultado');
+  const sugField = document.getElementById('sugestao');
+
+  if (!s) {
+    res.innerHTML = "Por favor, digite uma senha antes de analisar.";
+    sugField.value = "";
+    return;
+  }
+
+  const tam = s.length;
+  const temMai = /[A-Z]/.test(s);
+  const temMin = /[a-z]/.test(s);
+  const temNum = /[0-9]/.test(s);
+  const temSim = /[^A-Za-z0-9]/.test(s);
+  const padrao = detectarPadroes(s);
+  const categorias = [temMai, temMin, temNum, temSim].filter(Boolean).length;
+  const bits = estimarEntropia(s);
+
+  let nivel = "Fraca", classe = "fraca";
+  if (tam >= ALVO_FORTE && categorias >= 3 && !padrao) {
+    nivel = "Forte"; classe = "forte";
+  } else if (tam >= MINIMO_ACEITAVEL && categorias >= 2) {
+    nivel = "Média"; classe = "media";
+  }
+
+  let motivos = [];
+  if (tam < MINIMO_ACEITAVEL) motivos.push("Muito curta (menos de " + MINIMO_ACEITAVEL + " caracteres).");
+  else if (tam < ALVO_FORTE) motivos.push("Tamanho moderado (considere ≥ " + ALVO_FORTE + " caracteres).");
+  else motivos.push("Comprimento bom (≥ " + ALVO_FORTE + " caracteres).");
+  if (!temMin) motivos.push("Não há letras minúsculas.");
+  if (!temMai) motivos.push("Não há letras maiúsculas.");
+  if (!temNum) motivos.push("Não há números.");
+  if (!temSim) motivos.push("Não há símbolos (ex: @ # !).");
+  if (categorias >= 3) motivos.push("Boa variedade de tipos de caracteres.");
+  if (padrao) motivos.push("Contém padrão: " + padrao.tipo + (padrao.valor ? " ('" + padrao.valor + "')" : ""));
+
+  let mensagem = `<span class="${classe}"><b>${nivel}</b></span> — Entropia estimada: <b>${bits} bits</b><br><br>`;
+  mensagem += `<b>Motivos / Observações:</b><br><ul>`;
+  motivos.forEach(m => { mensagem += `<li>${m}</li>`; });
+  mensagem += `</ul>`;
+
+  let dicas = [];
+  if (tam < ALVO_FORTE) dicas.push("Aumente o comprimento para 12+ caracteres (frases são ótimas).");
+  if (!temMai) dicas.push("Adicione letras maiúsculas (ex: coloque a primeira letra em maiúscula).");
+  if (!temNum) dicas.push("Adicione números (ex: 2025, um número significativo).");
+  if (!temSim) dicas.push("Adicione símbolos (ex: @, !, #).");
+  if (padrao && padrao.tipo === "palavra comum") dicas.push("Evite palavras comuns (substitua letras por símbolos ou use passphrases).");
+  if (dicas.length) {
+    mensagem += `<b>Como melhorar (sugestões):</b><br><ul>`;
+    dicas.forEach(d => { mensagem += `<li>${d}</li>`; });
+    mensagem += `</ul>`;
+  }
+
+  const sugestao = criarSugestao(s);
+  sugField.value = sugestao;
+  mensagem += `<b>Sugestão automática:</b> <pre>${sugestao}</pre>`;
+  res.innerHTML = mensagem;
+}
+
+function gerarSugestaoExemplo() {
+  const exemplo = "professor123";
+  document.getElementById('senha').value = exemplo;
+  analisarSenha();
+}
+</script>
+</body>
+</html>
